@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function hasRole() { return request.auth != null && exists(/databases/$(db)/documents/roles/$(request.auth.uid)); }
+    function me() { return get(/databases/$(db)/documents/roles/$(request.auth.uid)).data; }
+    function admin() { return hasRole() && me().role == 'admin'; }
+    function owns(v) { return hasRole() && me().role == 'venue' && me().venue == v; }
+    match /roles/{uid} { allow read: if request.auth != null && request.auth.uid == uid; }
+    match /venues/{id} {
+      allow read: if true;
+      allow create: if admin();
+      allow update: if admin() || (owns(int(id))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['cap','tel','fe','y','r','f','mo','d'])
+        && request.resource.data.cap is int);
+    }
+    match /docs/{d} {
+      allow read: if resource.data.locked == false || hasRole();
+      allow create: if (admin() || owns(request.resource.data.v))
+        && request.resource.data.url.matches('https://(drive[.]google[.]com|docs[.]google[.]com|www[.]youtube[.]com|youtu[.]be)/.*');
+      allow delete: if admin() || owns(resource.data.v);
+    }
+    match /results/{d} { allow read: if true; allow create: if admin() || owns(request.resource.data.vid); }
+    match /events/{d} { allow read: if true; allow write: if admin(); }
+    match /lecturers/{d} { allow read: if true; allow write: if admin(); }
+    match /bookings/{d} {
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+      allow read: if request.auth != null && (resource.data.uid == request.auth.uid || admin() || owns(resource.data.v));
+    }
+  }
+}

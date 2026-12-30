@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>教學資源共享平台</title>
+<meta name="claude:search" content="食農教育教學資源共享平台雛型。可搜尋場域、媒合課程、查看教材、預約活動、分享成果與上傳資料。綠色系介面，內容含示範資料。">
+<style>
+:root{--bg:#f4f4f2;--card:#fff;--ink:#16261f;--mute:#56675e;--line:#d3ddd5;--g:#15566b;--on:#fff;--y:#dcebef;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#101915;--card:#18241e;--ink:#e6efe9;--mute:#9db0a5;--line:#2e4036;--g:#7cc4d8;--on:#0d1a13;--y:#23505e;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#101915;--card:#18241e;--ink:#e6efe9;--mute:#9db0a5;--line:#2e4036;--g:#7cc4d8;--on:#0d1a13;--y:#23505e;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 "Noto Sans TC",system-ui,sans-serif}
+header,main{max-width:960px;margin:auto;padding:14px 16px}h1{font-size:28px;margin:0;color:var(--g)}h2{font-size:20px;margin:18px 0 8px}h3{margin:0;font-size:16px}
+nav{display:flex;flex-wrap:wrap;gap:4px;border-bottom:3px solid var(--g);margin-top:10px}
+nav a{padding:6px 12px;color:var(--ink);text-decoration:none;border-radius:6px 6px 0 0}nav a.on{background:var(--g);color:var(--on)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+input,select,textarea,button{font:inherit;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);max-width:100%}
+button{background:var(--g);color:var(--on);border-color:var(--g);cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.t{background:var(--y);padding:0 7px;border-radius:4px;font-size:13px}.m{color:var(--mute);font-size:13px}
+form{display:grid;gap:8px;max-width:520px}#msg{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px;border-radius:6px}
+</style></head><body>
+<header><h1>教學資源共享平台</h1><div class="m">食農教育場域、課程與教材，一處查找與合作。初期版：教材檔案存放於雲端硬碟。</div><nav id="nav"></nav></header>
+<main id="app"></main><div id="msg" role="status" hidden></div>
+<script type="module">
+import{initializeApp}from'https://www.gstatic.com/firebasejs/12.0.0/firebase-app.js';
+import{getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/12.0.0/firebase-auth.js';
+import{getFirestore,collection,doc,getDocs,getDoc,addDoc,setDoc,updateDoc,query,where}from'https://www.gstatic.com/firebasejs/12.0.0/firebase-firestore.js';
+import{config}from'./firebase-config.js';
+const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app);
+
+const $=s=>document.querySelector(s),E=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const TY=['農業生產實作型','農產品加工體驗型','食農教育教學型','生態文化體驗型','智慧農業示範型'];
+const TH=['作物栽培與採收','加工與料理體驗','課程規劃與教案試教','生態觀察與地方文化','智慧設備與創新教具'];
+const FA=['栽培技術','加工設施','教學空間','智慧設備'];
+const V=[['財福海芋田','台北市',2,30,[0,2],[3,4,5]],['白石森活有機農場','台北市',0,25,[0],[3,4,11]],['蕃婆林休閒農場','新北市',1,40,[1,2],[1,2,10,11,12]],['香草野園','桃園市',3,20,[0,2],[4,5,9,10]],['好楓戶農家','桃園市',1,35,[1,2],[6,7,8]],['周家庄觀光農場','新竹縣',0,50,[0,2],[1,7,8,12]],['愛家水耕農場','新竹市',4,24,[0,3],[1,2,3,4,5,6,7,8,9,10,11,12]],['永盛米粉Diy','新竹市',1,45,[1],[9,10,11,12]]].map((a,i)=>({i,n:a[0],c:a[1],y:a[2],cap:a[3],f:a[4],mo:a[5],tel:'由平台管理端轉達',d:'2026-'+(i%3?'11-20':'08-15')}));
+const RS=['水生作物','有機蔬菜','加工食材','香草植物','農家料理','果園作物','水耕蔬菜','米食'];
+const FE=['水田生態與芋作體驗','有機栽培全流程觀察','休閒農場食農體驗','香草栽培與生態導覽','農家料理與食材應用','觀光農場栽培實作','水耕設備與智慧管理','米粉製作與米食教學'];
+V.forEach((v,i)=>{v.r=RS[i];v.fe=FE[i]});
+const addr='台北市|農驛棧農場 內湖區,菩提園有機農場 內湖區,八仙六代園 北投區,東林休閒農園 內湖區,大崙頭草莓園 內湖區,清香休閒農場 內湖區,鴻智茶場 文山區,大梯田花卉生態農園 北投區;新北市|牛埔有機農場 淡水區,頂田寮有機農場 淡水區,牧蜂休閒農場 三芝區;桃園市|富富・小山岡 楊梅區,蘭園養蜂場 新屋區,三奇蜜蜂生態農園 觀音區,力青農場 新屋區,桃園市大溪區中庄休閒農業區 大溪區,寬心有機農場 八德區,好穗成雙農產品初級加工場 平鎮區,羊世界牧場 中壢區,枕頭山農莊 復興區;新竹縣|福祥仙人掌 新埔鎮,芎林鄉農會稻穀乾燥中心/農民直銷站 芎林鄉,好景莊 峨眉鄉;新竹市|佳明香草園 香山區';
+addr.split(';').forEach(g=>{const[c,l]=g.split('|');l.split(',').forEach(x=>{const[n,a]=x.split(' ');V.push({i:V.length,n,c,a,cap:0,f:[],mo:[],tel:'由平台管理端轉達'})})});
+V.forEach(v=>{delete v.y;delete v.r;delete v.fe;Object.assign(v,{cap:0,f:[],mo:[],d:'',tel:'由平台管理端轉達'})});
+const MD=['一 政策落地','二（名稱待確認）','三 智慧農業與教具開發','四 永續生產與食安','五 未來趨勢與多元文化','六 國產農產品與健康飲食'].map(x=>'模組'+x);
+let LE=[],EV=[],S={list:[],book:[],fav:[],res:[],doc:[]},me=null,role={};
+try{Object.assign(S,JSON.parse(localStorage.getItem('fa3')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('fa3',JSON.stringify({list:S.list,fav:S.fav}))}catch(e){}};
+let F={};
+const staff=v=>role.role=='admin'||(role.role=='venue'&&role.venue==v);
+const all=async q=>(await getDocs(q)).docs.map(x=>({id:x.id,...x.data()}));
+async function load(){try{
+role=me?(await getDoc(doc(db,'roles',me.uid))).data()||{}:{};
+const c=n=>collection(db,n);
+for(const v of await all(c('venues')))if(V[v.id]){const{id,...d}=v;Object.assign(V[id],d)}
+S.doc=(await all(role.role?c('docs'):query(c('docs'),where('locked','==',false)))).map(d=>[d.title,d.cat,d.v,d.locked,d.lic,null,d.md,d.url]);
+S.res=await all(c('results'));EV=await all(c('events'));LE=(await all(c('lecturers'))).map(l=>[l.name,l.topic,l.v]).filter(l=>V[l[2]]);
+S.book=!me?[]:await all(role.role=='admin'?c('bookings'):role.role=='venue'?query(c('bookings'),where('v','==',role.venue)):query(c('bookings'),where('uid','==',me.uid)));
+}catch(e){console.error(e);say('讀取資料失敗，請檢查 Firebase 設定與規則')}draw()}
+const say=t=>{const m=$('#msg');m.textContent=t;m.hidden=false;clearTimeout(say.h);say.h=setTimeout(()=>m.hidden=true,3000)};
+const opt=(a,all,v)=>(all?`<option value="">${all}</option>`:'')+a.map((x,i)=>{const[k,l]=Array.isArray(x)?x:[x,x];return`<option value="${E(k)}"${String(v)===String(k)?' selected':''}>${E(l)}</option>`}).join('');
+const idx=a=>a.map((x,i)=>[i,x]),vs=v=>opt(V.map(x=>[x.i,x.n]),'',v);
+const sel=(k,a,all)=>`<select data-f="${k}" aria-label="${all}">${opt(a,all,F[k])}</select>`;
+const card=h=>`<div class="c">${h}</div>`,grid=a=>`<div class="grid">${a.join('')||card('沒有符合的資料，請放寬篩選條件。')}</div>`;
+const consent='<label><input type="checkbox" required> 已取得資料提供者與相關人員同意，並移除個資</label>';
+const P={
+home:['探索',()=>`<h2>看看各場域怎麼教食農教育</h2>`+find('搜尋講義、講師、場域')+`<div class="bar">${sel('c',CO(),'全部縣市')}${sel('dv',V.map(v=>[v.i,v.n]),'全部場域')}${sel('dm',idx(MD),'六大模組')}${sel('k',CA,'全部類別')}</div>`+docs(S.doc.filter(d=>{const v=V[d[2]];return(!F.c||v.c==F.c)&&(!F.dv||d[2]==F.dv)&&(!F.dm||d[6]==F.dm)&&(!F.k||d[1]==F.k)&&has(d[0]+v.n+(LE[d[5]]||[''])[0])}))],
+people:['講師與場域',()=>{const t=F.tab=='l';return`<h2>找講師，也找可以去的場域</h2><div class="bar">${sel('tab',[['v','場域（'+V.length+'）'],['l','講師（'+LE.length+'，示範）']],'')}</div>`+find('搜尋名稱、行政區或資源特色')+(t?grid(LE.filter(l=>has(l.join()+V[l[2]].n)).map(l=>card(`<h3>${l[0]}</h3><span class="t">${l[1]}</span><div>合作場域：${V[l[2]].n}</div><div class="m">分享講義 ${S.doc.filter(d=>d[5]!=null&&LE[d[5]]==l).length} 份</div>`))):`<div class="bar">${sel('c',CO(),'全部縣市')}${sel('r',RS,'全部農業資源')}${sel('y',idx(TY),'全部類型')}${sel('h',idx(TH),'全部課程主題')}${sel('n',[[20,'20 人以上'],[30,'30 人以上'],[40,'40 人以上']],'不限接待量')}</div>`+grid(V.filter(v=>(!F.c||v.c==F.c)&&(!F.r||v.r==F.r)&&(!F.y||v.y==F.y)&&(!F.h||v.y==F.h)&&v.cap>=(F.n||0)&&has(v.n+(v.a||'')+(v.fe||''))).map(v=>card(`<h3>${v.n}</h3><div class="m">${v.c} ${v.a||''}｜聯絡：${E(v.tel)}</div>`+(v.fe?`<span class="t">${v.y!=null?TY[v.y]:'場域填寫'}</span><div>資源特色：${E(v.fe)}<br>接待 ${E(v.cap)} 人${v.y!=null?`<br>農業資源：${E(v.r)}<br>課程：${TH[v.y]}<br>設施：${v.f.map(i=>FA[i]).join('、')}<br>合作：參訪、體驗、共同授課`:''}</div>`:'<div class="m">資源特色與設施條件：待場域填寫</div>')+`<div class="m">已分享講義 ${S.doc.filter(d=>d[2]==v.i).length} 份</div>`))))}],
+match:['課程媒合',()=>{const y=+(F.my||0),n=+(F.mn||25),m=+(F.mm||4),f=F.mf??'';
+const r=V.filter(v=>v.y!=null).map(v=>{const w=[];let s=0;const md=F.md??'',bg=F.bg??'',wk=F.wk??'';if(md!==''&&S.doc.some(d=>d[2]==v.i&&d[6]==md)){s+=15;w.push('模組有教材')}if(bg!==''&&(v.y==[2,4,0,1][bg])){s+=10;w.push('符合學員背景')}if(wk!==''&&(wk==0||v.i%2==0)){s+=10;w.push('時段可配合')}if(v.y==y){s+=40;w.push('主題相符')}if(v.cap>=n){s+=25;w.push('人數可容納')}if(v.mo.includes(m)){s+=20;w.push('當月產季')}if(f===''||v.f.includes(+f)){s+=15;w.push('設施符合')}return{v,s,w}}).sort((a,b)=>b.s-a.s).slice(0,4);
+return`<h2>課程媒合</h2><div class="bar">${sel('md',idx(MD),'不限模組')}${sel('bg',idx(['教育背景','資訊科技背景','農業背景','餐飲營養背景']),'學員背景不限')}${sel('wk',idx(['平日','假日']),'時間不限')}${sel('my',idx(TH),'')}<label>人數 <input type="number" min="1" data-f="mn" value="${n}" style="width:80px"></label>${sel('mm',[4,5,6,7,8,9,10,11,12,1,2,3].map(i=>[i,i+' 月']),'')}${sel('mf',idx(FA),'不限設施')}</div>`+grid(r.map(x=>card(`<h3>${x.v.n}</h3><span class="t">適配 ${x.s} 分</span><div class="m">${x.w.join('、')||'條件不符'}</div><button data-add="${x.v.i}">${S.list.includes(x.v.i)?'移出':'加入'}年度合作清單</button>`)))+`<h2>年度合作清單</h2>`+card(S.list.map(i=>V[i].n).join('、')||'尚未加入場域。')+'<p class="m">分數越高越適配（滿分 135）；學員背景與可配合時段的規則為示範設定。</p>'}],
+fav:['我的收藏',()=>`<h2>我的收藏</h2>`+docs(S.doc.filter(d=>S.fav.includes(d[0])))],
+event:['活動預約',()=>`<h2>活動公告與預約</h2>${grid(EV.map(e=>card(`<h3>${E(e.t)}</h3>${E(e.info)}`)))}<h2>提出預約或合作需求</h2><form data-s="book"><select name="v" aria-label="場域">${vs()}</select><input type="date" name="d" min="2026-12-31" required aria-label="日期"><input type="number" name="n" min="1" placeholder="人數" required><textarea name="x" placeholder="需求說明"></textarea><button>送出需求</button></form>${S.book.map(b=>card(`${E(b.d)}｜${V[b.v]?.n}｜${E(b.n)} 人｜待場域確認<div class="m">${E(b.x)}</div>`)).join('')}`],
+res:['成果交流',()=>`<h2>成果分享與交流</h2>${grid(S.res.map(r=>card(`<h3>${E(r.t)}</h3><div class="m">${E(r.v)}</div>${E(r.x)}`)))}<h2>分享成果</h2><form data-s="res"><input name="t" placeholder="標題" required><select name="v" aria-label="場域">${V.map(v=>`<option>${v.n}</option>`).join('')}</select><textarea name="x" placeholder="實作成果、教案案例或合作經驗" required></textarea>${consent}<button>發布成果</button></form><h2>知識管理循環</h2>${grid(['1 蒐集建檔：講師知識與場域資源','2 盤點整合：依課程、領域、功能分類','3 分享交流：案例、觀摩、成果展示','4 應用回饋：用於媒合並更新資料'].map(card))}`],
+admin:['上傳與維護',()=>!['admin','venue'].includes(role.role)?'<p>此頁限場域與管理者使用，請先登入並由管理者開通。</p>':(role.role=='admin'?'<button data-seed="1">匯入初始場域名單（僅首次）</button>':'')+`<h2>上傳講義</h2><form data-s="up"><input name="t" placeholder="教材名稱" required><select name="v" aria-label="場域">${vs()}</select><select name="k" aria-label="類別">${opt(['A1','A2','B1','B2'])}</select><select name="m" aria-label="模組">${opt(idx(MD))}</select><select name="p" aria-label="權限">${opt([[1,'合作限定'],[0,'公開']])}</select><select name="l" aria-label="授權">${opt(['保留所有權利','CC BY','CC BY-NC','CC BY-NC-SA'])}</select><input type="url" name="u" placeholder="雲端硬碟或 YouTube 分享連結" required>${consent}<button>發布教材</button></form><h2>更新場域資料</h2><form data-s="edit"><select name="v" aria-label="場域">${vs()}</select><input type="number" name="cap" min="1" placeholder="接待人數" required><input name="tel" placeholder="聯絡方式（經同意公開）" required><input name="fe" placeholder="資源特色與設施條件" required><select name="y" aria-label="類型">${opt(idx(TY))}</select><select name="r" aria-label="農業資源">${opt(RS)}</select><label>設施（可複選）<select name="f" multiple>${opt(idx(FA))}</select></label><input name="mo" placeholder="可接待月份，如 4,5,10" required><button>儲存並確認資料</button></form><h2>每季檢視</h2>`+grid(V.filter(v=>v.d&&Date.now()-Date.parse(v.d)>90*864e5).map(v=>card(`${v.n}<div class="m">上次更新 ${E(v.d)}，本季尚未確認</div>`)))]
+};
+const CA=[['A1','A1 政策與議題'],['A2','A2 推廣與應用'],['B1','B1 農業'],['B2','B2 飲食及營養']];
+const CO=()=>[...new Set(V.map(v=>v.c))],has=t=>t.toLowerCase().includes((F.q||'').toLowerCase());
+const find=p=>`<form data-s="q"><input name="q" type="search" placeholder="${p}（按 Enter）" value="${E(F.q||'')}"></form>`;
+let pv='';
+const docs=a=>grid(a.map(d=>{const v=V[d[2]],k=E(d[0]);return card(`<h3>${k}</h3><span class="t">${d[3]?'需通行碼':'公開'}</span> ${E(d[1])}｜${E(d[4])}<div class="m">${d[5]!=null?LE[d[5]][0]+'｜':''}${v.n}<br>${MD[d[6]]}</div><div class="bar"><a href="${E(d[7])}" target="_blank" rel="noopener noreferrer">開啟雲端硬碟檔案</a><button data-fav="${k}">${S.fav.includes(d[0])?'取消收藏':'收藏'}</button></div>`)}));
+function draw(){const h=P[location.hash.slice(1)]?location.hash.slice(1):'home';$('#nav').innerHTML=Object.entries(P).map(([k,p])=>`<a href="#${k}" class="${k==h?'on':''}">${p[0]}</a>`).join('');$('#app').innerHTML=`<div class="bar"><button data-auth="1">${me?'登出 '+E(me.displayName||''):'Google 登入'}</button></div>`+P[h][1]()}
+onhashchange=()=>{F={};draw()};
+document.addEventListener('change',e=>{const k=e.target.dataset.f;if(k){F[k]=e.target.value;draw()}});
+document.addEventListener('click',async e=>{if(e.target.dataset.auth){try{me?await signOut(auth):await signInWithPopup(auth,new GoogleAuthProvider())}catch(x){say('登入未完成')}return}
+if(e.target.dataset.seed){try{for(const v of V){const r=doc(db,'venues',String(v.i));if(!(await getDoc(r)).exists())await setDoc(r,{n:v.n,c:v.c,a:v.a||''})}say('已匯入')}catch(x){say('匯入失敗')}return}
+const{add:a,fav,pv:q}=e.target.dataset;if(fav){S.fav=S.fav.includes(fav)?S.fav.filter(x=>x!=fav):[...S.fav,fav];save();draw()}if(q){pv=pv==q?'':q;draw()}if(a!=null){const i=+a;S.list=S.list.includes(i)?S.list.filter(x=>x!=i):[...S.list,i];save();draw()}});
+document.addEventListener('submit',async e=>{e.preventDefault();const t=e.target.dataset.s,fd=new FormData(e.target),d=Object.fromEntries(fd);
+if(t=='q'){F.q=d.q;return draw()}
+if(!me)return say('請先登入');
+const v=t=='res'?V.findIndex(a=>a.n==d.v):+d.v;try{
+if(t=='book'){if(V[v].cap&&+d.n>V[v].cap)return say('超過接待量能');await addDoc(collection(db,'bookings'),{v,d:d.d,n:+d.n,x:d.x,uid:me.uid})}
+else{if(!staff(v))return say('您沒有此場域的權限');
+if(t=='res')await addDoc(collection(db,'results'),{t:d.t,v:d.v,x:d.x,vid:V.findIndex(a=>a.n==d.v)});
+if(t=='up'){if(!/^https:\/\/(drive\.google\.com|docs\.google\.com|www\.youtube\.com|youtu\.be)\//.test(d.u))return say('僅接受雲端硬碟、Google 文件或 YouTube 連結');await addDoc(collection(db,'docs'),{title:d.t,cat:d.k,v,locked:d.p=='1',lic:d.l,md:+d.m,url:d.u})}
+if(t=='edit')await updateDoc(doc(db,'venues',d.v),{cap:+d.cap,tel:d.tel,fe:d.fe,y:+d.y,r:d.r,f:fd.getAll('f').map(Number),mo:d.mo.split(/[,，、]/).map(Number).filter(Boolean),d:new Date().toISOString().slice(0,10)})}
+await load();say('已儲存')}catch(x){console.error(x);say('儲存失敗，請確認權限')}});
+draw();onAuthStateChanged(auth,u=>{me=u;load()});
+</script></body></html>
